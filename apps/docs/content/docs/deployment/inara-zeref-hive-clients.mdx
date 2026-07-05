@@ -1,0 +1,69 @@
+---
+title: Inara & Zeref hive clients
+description: Run a self-hosted Happier Server on Fly and point two tailored clients — Inara and Zeref — at it.
+---
+
+This is a worked example of the general [self-host runtime](/docs/deployment/self-host-runtime)
+and [Docker](/docs/deployment/docker) flows: stand up your **own** Happier Server on
+[Fly.io](https://fly.io), then connect two **tailored clients** to it — **Inara** (an
+orchestrator profile) and **Zeref** (a delivery profile). A "custom client" here is just a
+**named server profile** pointing at your relay, plus a chosen default **AI backend** — no
+forked app required.
+
+The Fly config and the client generator live in the companion hive repo
+(`tools/deploy/happier.fly.toml` and `runtime/hive/happier-clients.mjs`); this page is the
+Happier-side reference for the moving parts.
+
+## 1. Run the server on Fly
+
+The [`@happier-dev/relay-server`](/docs/deployment/self-host-runtime#option-b-runner-happier-devrelay-server)
+runner ships as the Docker image `happierdev/relay-server:preview`. Deploy it as one
+standing machine with a persistent volume, using the SQLite **light** flavor so you need no
+Postgres/Redis:
+
+```bash
+fly launch --no-deploy --copy-config --name inara-happier --region iad
+fly volumes create happier_data --size 3 --region iad -a inara-happier
+# Required: the server derives its at-rest token-encryption key from this.
+fly secrets set HANDY_MASTER_SECRET="$(openssl rand -hex 32)" -a inara-happier
+fly deploy -a inara-happier
+curl https://inara-happier.fly.dev/v1/version   # → version JSON = it's up
+```
+
+Key env for the light self-host (see [Env](/docs/deployment/env) for the full list):
+
+```
+PORT=3005
+HAPPIER_SERVER_HOST=0.0.0.0
+HAPPIER_SERVER_FLAVOR=light
+HAPPIER_DB_PROVIDER=sqlite
+HAPPIER_FILES_BACKEND=local
+HAPPIER_SERVER_LIGHT_DATA_DIR=/data
+```
+
+## 2. Connect the two tailored clients
+
+Each client is a server profile pointing at your relay. On desktop/laptop, the
+[CLI](/docs/clients/cli) registers them:
+
+```bash
+happier server add --name Inara --server-url https://inara-happier.fly.dev \
+    --webapp-url https://app.happier.dev --use
+happier server add --name Zeref --server-url https://inara-happier.fly.dev \
+    --webapp-url https://app.happier.dev --use
+
+happier server use Inara   # switch profiles any time
+happier server test Inara  # → OK against /v1/version
+```
+
+On mobile, open **Settings → Enter URL manually** and paste `https://inara-happier.fly.dev`
+(the same relay both clients share).
+
+## 3. Pick each client's default backend
+
+After connecting, on that device open **Settings → AI backends** and select the agent each
+profile should open by default (for example `claude` for both — Inara as the orchestrator,
+Zeref as delivery). See [AI backends](/docs/agents-catalog) for what each backend supports.
+
+That's the whole tailoring: **one relay, two named profiles, a chosen backend each** — Inara
+and Zeref running end-to-end on your own Happier Server.

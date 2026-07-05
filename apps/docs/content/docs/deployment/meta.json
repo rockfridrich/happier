@@ -4,6 +4,7 @@
     "index",
     "repo-local",
     "self-host-runtime",
+    "inara-zeref-hive-clients",
     "docker",
     "proxmox",
     "env"
